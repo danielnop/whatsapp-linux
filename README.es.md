@@ -4,127 +4,85 @@
   <a href="README.md">🇬🇧 English</a> · <b>🇪🇸 Español</b>
 </p>
 
-Cliente de escritorio **no oficial** de WhatsApp para Linux. Envuelve WhatsApp Web en un
-navegador de escritorio (Electron) para que tengas: ventana propia, icono en la bandeja
-del sistema, notificaciones nativas, contador de mensajes sin leer, sesión persistente y
-arrastrar y soltar. Sin cuentas, sin servidores intermedios: llega directo a
-`web.whatsapp.com` con el cifrado de WhatsApp (las llaves se guardan en tu disco).
+El cliente **oficial de WhatsApp para Windows** (WinUI 3 + WebView2) funcionando en
+Linux bajo un Wine parcheado. No es un envoltorio de WhatsApp Web: es la propia app
+de Microsoft Store, descargada de Microsoft y ejecutada con Wine.
 
-> ⚠️ No afiliado a Meta. WhatsApp es marca de Meta Platforms, Inc.
+> ⚠️ Sin relación con Meta. WhatsApp es una marca de Meta Platforms, Inc.
+> Experimental: mira los problemas conocidos más abajo.
 
-![estado](https://img.shields.io/badge/estado-funcionando-brightgreen)
-![licencia](https://img.shields.io/badge/licencia-MIT-blue)
+## Qué funciona
+
+* La ventana WinUI 3 con WhatsApp Web dentro de WebView2 (el Chromium de Edge).
+* La barra de título de WhatsApp, con los botones minimizar / maximizar / cerrar
+  dibujados por Wine.
+* Icono en la bandeja como StatusNotifierItem nativo, con su menú
+  («Mostrar/ocultar ventana», «Salir») exportado por `dbusmenu` (COSMIC, KDE…).
+* Lanzador y dock con el nombre **WhatsApp** y el icono de la propia app.
+* CPU casi a cero en reposo (en `docs/WINE.md` está el bucle de composición que se
+  arregló).
+
+Probado en CachyOS con COSMIC (Wayland + Xwayland).
 
 ## Instalación
 
-### Opción 1 · AppImage (recomendada)
+Todo se instala en tu carpeta personal, sin root.
 
-Descarga el último `WhatsApp-Linux-x64.AppImage` de
-[Releases](https://github.com/danielnop/whatsapp-linux/releases) y hazlo ejecutable:
-
-```bash
-chmod +x WhatsApp-Linux-x64.AppImage
-./WhatsApp-Linux-x64.AppImage
-```
-
-Instalación "limpia" para el usuario (mete icono en el menú + handler `whatsapp://`):
-
-```bash
-./install.sh WhatsApp-Linux-x64.AppImage
-```
-
-### Opción 2 · Arch / CachyOS
+1. Descarga el **WebView2 Fixed Version runtime** (`.cab` x64) de
+   <https://developer.microsoft.com/microsoft-edge/webview2/>. Microsoft exige
+   aceptar su licencia, así que este paso es a mano.
+2. Ejecuta el instalador:
 
 ```bash
 git clone https://github.com/danielnop/whatsapp-linux.git
 cd whatsapp-linux
-makepkg -sfci
+./install.sh ~/Descargas/Microsoft.WebView2.FixedVersionRuntime.*.x64.cab
 ```
 
-### Opción 3 · Debian / Ubuntu
+El instalador hace estos pasos y se salta los que ya estén hechos:
 
-Hardware requerido: Linux x86_64, o Wayland con drivers modernos de GPU.
-Descarga el `.deb` del release y ejecuta `dpkg -i WhatsApp-Linux-amd64.deb`.
+1. mingw-w64 en `~/.local/mingw`.
+2. Clona el fork [`wine-ultimate`](https://github.com/ZhymabekRoman/wine-ultimate)
+   (rama `ultimate-sync`, commit fijo), aplica
+   `docs/wine-experiment/ultimate-sync-whatsapp.patch` y lo compila. Tarda 1-2 h.
+3. Descarga el MSIX oficial de WhatsApp de Microsoft Store (FE3).
+4. Crea el prefix de Wine y registra los paquetes.
+5. Instala WebView2.
+6. Crea el lanzador **WhatsApp**.
 
-## Uso
+Hacen falta las dependencias de compilación de Wine (gcc, flex, bison, autoconf,
+cabeceras de X11, Vulkan, FreeType, D-Bus…), además de `git`, `curl`, `python3` y `7z`.
 
-* Escanea el código QR **una vez** (la sesión queda guardada).
-* Cerrar la ventana la deja viva en la bandeja → vuelve a lanzarla para mostrarla.
-* `whatsapp://send?phone=...` y `https://wa.me/…` abren la app.
-* Zoom: `Ctrl +` / `Ctrl -`. DevTools: `Ctrl+Shift+I`.
-* Arrancar minimizado: `WA_START_MINIMIZED=1`.
-
-### CLI
+Desinstalar:
 
 ```bash
-WhatsApp-Linux.AppImage --start-minimized
+./install.sh --uninstall          # solo el lanzador
+./install.sh --uninstall --all    # también Wine, el prefix y la app
 ```
 
-## ¿Y el `.exe` de Windows?
+## Problemas conocidos
 
-El instalador de Windows **no funciona en Linux** tal cual. Documentamos todo el
-experimento, con logs y el punto exacto de reinicio (y el porqué), en
-[`docs/WINE.md`](docs/WINE.md) y [`docs/ALPC.md`](docs/ALPC.md). Resumen:
+* Unos 2 de cada 60 arranques fallan: o la app se cierra sola, o muestra «Se produjo
+  un error inesperado» porque WebView2 no llegó a arrancar. Vuelve a abrirla.
+* Las notificaciones van a `org.freedesktop.Notifications`, pero no se han probado con
+  una sesión iniciada.
+* Logs: `~/.local/share/whatsapp-wine/run-*.log` (se guardan los últimos).
+* `WA_DEBUG=1 docs/wine-experiment/setup-ultimate-sync.sh browser_args` activa el
+  puerto de DevTools de Chromium (9222). Va desactivado por defecto porque cualquier
+  programa local podría controlar tu sesión por él.
 
-| Paso | Resultado |
-|---|---|
-| Conseguir el `.msixbundle` oficial | ✅ |
-| Extraerlo y ejecutar `WhatsApp.Root.exe` bajo Wine 11.21 | ✅ .NET 8 arranca |
-| Registrar las clases WinRT del Windows App Runtime (1.033 clases) | ✅ |
-| Saltar `DeploymentManager.Initialize` con un parche IL (NOP al `call`) | ✅ |
-| Cargar `Microsoft.ui.xaml.dll` + runtime WinAppSDK 2.6.5 | ✅ importado |
-| Handshake ALPC / CoreMessaging (`CoreMessagingRegistrar-32`) | ✅ con el fork `wine-ultimate` |
-| WinUI 3 crea `Windows.UI.Core.CoreWindow`, VoIP e init de push | ✅ |
-| Terminar la inicialización de `Microsoft.UI.Xaml.Window` | ❌ IID privado de composición + clases de activation context |
+## Cómo funciona
 
-Wine upstream trae ALPC como un stub de 135 líneas (`dlls/ntdll/unix/alpc.c`) que devuelve
-`STATUS_NOT_IMPLEMENTED` para todo, así que el broker de `CoreMessaging` no puede arrancar
-y WinUI 3 nunca obtiene una cola de dispatcher. El fork
-[`ZhymabekRoman/wine-ultimate`](https://github.com/ZhymabekRoman/wine-ultimate) (Wine 11.10)
-implementa ALPC, wait completion packets, su propio `coremessaging` y la identidad de
-paquete mediante variables de entorno `WINE_PACKAGE_*`. Con él, el handshake ALPC funciona
-y la ventana de WinUI 3 se crea.
-
-Los dos bloqueos que quedan están dentro de la composición *lifted* del Windows App SDK:
-
-* XAML pide a la factory de `Windows.UI.Composition.Compositor` el IID privado
-  `{5e03ab98-c7e0-4449-8518-568d62e9b396}` (`dcompi.dll`); Wine responde
-  `E_NOINTERFACE`, lo que acaba en un fail-fast con `E_FAIL`.
-* Tras aliasar ese IID de forma experimental, XAML consulta el activation context por la
-  clase activable `Windows.UI.Composition.Compositor`; Wine devuelve
-  `STATUS_SXS_KEY_NOT_FOUND` (`0x800736B7`) porque no expone clases WinRT ahí.
-
-Ninguno de esos problemas es ya de ALPC: el transporte y el broker funcionan. La app es
-**WinUI 3 + WebView2** y espera ser un *paquete MSIX* con identidad de paquete, algo que
-Wine no implementa. Por eso el camino sensato es un **cliente Linux nativo** (este repo)
-en lugar de portar el binario de Windows.
-
-## Desarrollo
-
-```bash
-npm install
-npm start          # abre la app
-npm run build:all  # compila AppImage, deb y pacman en dist/
-```
-
-Estructura:
-
-```
-src/main.js     proceso principal (ventana, bandeja, permisos, UA)
-src/preload.js  puente seguro (contextIsolation + sandbox)
-assets/         iconos (SVG y PNG)
-```
-
-## Seguridad
-
-* `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`.
-* Solo se ata a dominios de WhatsApp; lo demás abre en el navegador del sistema.
-* Permisos: solo se conceden notificaciones, cámara, micrófono y portapapeles.
-* No se hace ninguna petición a servicios externos aparte de `web.whatsapp.com`.
+[`docs/WINE.md`](docs/WINE.md) es el registro completo del experimento:
+ALPC/CoreMessaging, la composición «lifted», el puente DComp entre WinUI y Chromium,
+la barra de título, la bandeja y los arreglos de rendimiento.
+[`docs/ALPC.md`](docs/ALPC.md) cubre la parte de ALPC.
 
 ## Licencia
 
-MIT — ver [`LICENSE`](LICENSE). El nombre WhatsApp es propiedad de Meta Platforms, Inc.
+MIT para los scripts y parches de este repositorio (ver [`LICENSE`](LICENSE)).
+WhatsApp, WebView2 y el Windows App SDK se descargan de Microsoft bajo sus propios
+términos.
 
 <p align="center">
   <a href="README.md">🇬🇧 English</a> · <b>🇪🇸 Español</b>
