@@ -201,7 +201,7 @@ run() {
   ls -t "$BASE"/run-*.log 2>/dev/null | tail -n +5 | while read -r old; do rm -f -- "$old"; done
   # Hosting normal ("window to visual", el que espera WinUI 3). El modo
   # "window to window" (COREWEBVIEW2_FORCED_HOSTING_MODE) se descartó: ver docs/WINE.md.
-  WINEDEBUG="${WINEDEBUG:-err+all,fixme-all}" "$WINE" WhatsApp.Root.exe > "$BASE/run-$(date +%Y%m%d-%H%M%S).log" 2>&1
+  WINEDEBUG="${WINEDEBUG:-err+all,fixme-all}" "$WINE" WhatsApp.Root.exe > "$BASE/run-$(date +%Y%m%d-%H%M%S).log" 2>&1 || true
   # La memoria compartida de Wine/Chromium se queda en /tmp/.wine-$UID si los
   # procesos mueren a la fuerza y puede llenar /tmp: se limpia sin Wine vivo.
   "$BASE/wine-alpc/bin/wineserver" -k 2>/dev/null || true
