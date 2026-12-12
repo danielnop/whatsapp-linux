@@ -1,47 +1,55 @@
 #!/usr/bin/env bash
-# Installs WhatsApp Linux for the current user (no root needed).
-# Usage: ./install.sh <path-to-WhatsApp-Linux.AppImage>
+# Instala WhatsApp para Windows (WinUI 3 + WebView2) bajo Wine, sin root.
+#
+#   ./install.sh <Microsoft.WebView2.FixedVersionRuntime.VER.x64.cab>
+#   ./install.sh --uninstall [--all]
+#
+# Pasos (cada uno se salta si ya está hecho):
+#   1. mingw-w64 en ~/.local/mingw
+#   2. clona el fork wine-ultimate (ultimate-sync), aplica el parche y lo compila (1-2 h)
+#   3. baja el MSIX oficial de WhatsApp desde Microsoft Store (FE3)
+#   4. crea el prefix y registra los paquetes
+#   5. instala WebView2. La descarga exige aceptar la licencia de Microsoft en
+#      https://developer.microsoft.com/microsoft-edge/webview2/ (Fixed Version, x64),
+#      así que el .cab se pasa a mano.
+#   6. crea el lanzador «WhatsApp» con el icono de la app
+#
+# Necesita: git, gcc, make, autoconf, flex, bison, curl, python3, 7z (p7zip) y
+# las cabeceras de X11, Vulkan, FreeType, D-Bus, etc. para compilar Wine.
 set -euo pipefail
 
-if [ $# -lt 1 ]; then
-  echo "uso: $0 <ruta-a-WhatsApp-Linux.AppImage>" >&2
-  exit 1
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SETUP="$HERE/docs/wine-experiment/setup-ultimate-sync.sh"
+BASE="${WA_WINE_BASE:-$HOME/.local/share/whatsapp-wine}"
+
+if [ "${1:-}" = --uninstall ]; then
+  exec "$SETUP" uninstall "${2:-}"
 fi
 
-APPIMG="$(readlink -f "$1")"
-APPDIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-BIN="$HOME/.local/bin"
-DESK="$APPDIR/whatsapp-linux.desktop"
+need() { command -v "$1" >/dev/null || { echo "Falta $1" >&2; exit 1; }; }
+for c in git gcc make autoconf flex bison curl python3 7z; do need "$c"; done
 
-mkdir -p "$BIN" "$APPDIR"
-install -m 755 "$APPIMG" "$BIN/WhatsApp-Linux.AppImage"
+cab="${1:-}"
+if [ ! -f "$BASE/webview2.location" ] && [ -z "$cab" ]; then
+  echo "uso: $0 <Microsoft.WebView2.FixedVersionRuntime.VER.x64.cab>" >&2
+  echo "Descárgalo (Fixed Version, x64) de https://developer.microsoft.com/microsoft-edge/webview2/" >&2
+  exit 1
+fi
+[ -z "$cab" ] || cab="$(readlink -f "$cab")"
 
-cat > "$DESK" <<EOF
-[Desktop Entry]
-Type=Application
-Name=WhatsApp
-GenericName=Mensajería
-Comment=WhatsApp para Linux (cliente no oficial)
-Exec=$BIN/WhatsApp-Linux.AppImage %u
-Icon=$BIN/WhatsApp-Linux.AppImage
-Terminal=false
-StartupWMClass=WhatsApp Linux
-Categories=Network;InstantMessaging;
-MimeType=x-scheme-handler/whatsapp;
+step() { printf '\n==> %s\n' "$*"; }
+
+[ -x "$HOME/.local/mingw/usr/bin/x86_64-w64-mingw32-gcc" ] || { step "mingw-w64"; "$SETUP" toolchain; }
+[ -x "$BASE/wine-alpc/bin/wine" ] || { step "Compilando Wine (1-2 h)"; "$SETUP" build; }
+[ -f "$BASE/app/WhatsApp.Root.exe" ] || { step "Descargando WhatsApp de Microsoft Store"; "$SETUP" fetch; }
+[ -f "$BASE/prefix/system.reg" ] || { step "Creando el prefix"; "$SETUP" prefix; }
+if [ -n "$cab" ]; then step "Instalando WebView2"; "$SETUP" webview2 "$cab"; fi
+step "Lanzador"
+"$SETUP" desktop
+
+cat <<EOF
+
+✓ WhatsApp instalado. Ábrelo desde el menú de aplicaciones («WhatsApp»).
+  Desinstalar: $0 --uninstall        (solo el lanzador)
+               $0 --uninstall --all  (también Wine, el prefix y la app)
 EOF
-
-update-desktop-database -q "$APPDIR" 2>/dev/null || true
-xdg-mime default whatsapp-linux.desktop x-scheme-handler/whatsapp 2>/dev/null || true
-
-cat > "$HOME/.local/bin/uninstall-whatsapp-linux.sh" <<'EOF'
-#!/usr/bin/env bash
-rm -f "$HOME/.local/bin/WhatsApp-Linux.AppImage"
-rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/whatsapp-linux.desktop"
-rm -f "$HOME/.local/bin/uninstall-whatsapp-linux.sh"
-echo "✓ Desinstalado."
-EOF
-chmod +x "$HOME/.local/bin/uninstall-whatsapp-linux.sh"
-
-echo "✓ Instalado: $BIN/WhatsApp-Linux.AppImage"
-echo "• Aparece como «WhatsApp» en el menú de aplicaciones."
-echo "• Desinstalar: ~/.local/bin/uninstall-whatsapp-linux.sh"

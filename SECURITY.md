@@ -1,4 +1,7 @@
 # Seguridad
-* Reportes: abre un issue privado con el detalle o escribe a security@example.com.
-* Nunca compartas tu sesión (`Default/` en `~/.config/whatsapp-linux`).
-* El renderer corre con sandbox y contextIsolation.
+* Reportes: abre un issue privado con el detalle.
+* Nunca compartas tu sesión: está en el prefix de Wine
+  (`~/.local/share/whatsapp-wine/prefix`).
+* El puerto de DevTools de Chromium (9222) va cerrado por defecto; solo se abre con
+  `WA_DEBUG=1` (ver README).
+* El sandbox de Chromium no funciona bajo Wine (`--no-sandbox`).
